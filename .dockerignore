@@ -1,0 +1,11 @@
+# Files the Docker build never needs: local builds, installed packages, Git history and secrets
+.git
+**/node_modules
+**/target
+frontend/dist
+backend/src/main/resources/static
+.env
+.env.*
+.idea
+.vscode
+*.log
