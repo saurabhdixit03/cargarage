@@ -6,6 +6,9 @@ target/
 *.log
 hs_err_pid*
 
+# The built web app, copied in when the deployable image is built (never committed)
+backend/src/main/resources/static/
+
 # Local config with secrets (we'll use environment variables instead)
 application-local.properties
 application-local.yml
