@@ -15,4 +15,6 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
 
     // Everyone a discount targets. Fine for a garage's customer list; a huge list would be read in pages.
     List<Customer> findByCustomerType(CustomerType customerType);
+
+    long countByCustomerType(CustomerType customerType);
 }

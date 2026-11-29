@@ -40,6 +40,8 @@ This repository contains the **REST API** (Spring Boot) and the **web app** (Rea
 - Review bookings by status and accept, reject or complete them
 - Create discount campaigns for regular or repeat customers on selected services, with an email notification to every targeted customer
 - Manage facelift kits with ordered photo galleries
+- See every customer with their cars, bookings, completed visits, total spent and last visit, and open a customer's full booking history
+- Track the business on a dashboard: bookings by status, revenue per month, top services, repeat customers and the week ahead
 
 **Visitors**
 - Browse active services and facelift kits, filtered by car make and model
@@ -84,7 +86,7 @@ The API follows a layered design: **controllers** (HTTP and validation) → **se
 - **Ownership:** customer endpoints live under `/api/customers/me/...`, and the customer id is always taken from the verified token through a `@CurrentUserId` annotation, never from the URL or request body. Requests for another customer's data return 404.
 - **Concurrency:** bookings take a pessimistic lock on the car row (`SELECT ... FOR UPDATE`) under `READ COMMITTED` isolation, so two simultaneous requests can't book the same car on the same day. Status changes lock the booking row, so customer and admin actions on the same booking never overwrite each other.
 - **Events:** creating an offer publishes an application event. A listener sends the notifications on a background thread, and only after the transaction commits (`@TransactionalEventListener` + `@Async`), so the admin's request never waits for email delivery. Email goes through an `EmailSender` interface, so the delivery channel can change without touching business code.
-- **Query efficiency:** list endpoints load related data with `@EntityGraph`, so each list is fetched in a single query instead of one query per row.
+- **Query efficiency:** list endpoints load related data with `@EntityGraph`, so each list is fetched in a single query instead of one query per row. The staff statistics are aggregated by the database (`GROUP BY` queries mapped to Spring Data projections), so no endpoint loads every booking to count it.
 - **Errors:** every error is an RFC 9457 `ProblemDetail` (`application/problem+json`), with field-level messages for validation failures.
 - **Time:** an injected `Clock` set to Asia/Kolkata defines "today" for all date rules, which keeps them consistent on any server and testable.
 - **Configuration:** all secrets and connection settings come from environment variables; none are stored in the repository.
@@ -160,6 +162,8 @@ Money is stored as `DECIMAL(10,2)` and handled as `BigDecimal`. Every table reco
 | | `POST /api/customers/me/appointments/{id}/reschedule`, `POST /api/customers/me/appointments/{id}/cancel` | Customer |
 | | `GET /api/admin/appointments?status=`, `GET /api/admin/appointments/{id}` | Admin |
 | | `POST /api/admin/appointments/{id}/accept`, `.../reject`, `.../complete` | Admin |
+| Customers | `GET /api/admin/customers`, `GET /api/admin/customers/{id}` | Admin |
+| Stats | `GET /api/admin/stats` | Admin |
 | Discounts | `GET /api/customers/me/discounts` | Customer |
 | | `GET, POST /api/admin/discounts`, `PUT /api/admin/discounts/{id}`, `PATCH /api/admin/discounts/{id}/active?value=` | Admin |
 
@@ -251,7 +255,7 @@ npm run build    # type-checks with tsc, then builds
 
 | Level | What it covers |
 |---|---|
-| Unit tests (JUnit 5, Mockito) | Discount calculation and best-offer selection; the booking state machine and date rules, using a fixed `Clock` |
+| Unit tests (JUnit 5, Mockito) | Discount calculation and best-offer selection; the booking state machine and date rules; the dashboard statistics, using a fixed `Clock` |
 | Web layer tests (`@WebMvcTest`) | Requests through the real security configuration: 401 without a token, 403 for the wrong role, customer id taken from the token, 400 with field errors, 404 for another customer's car |
 | Application test | The full application context starting against MySQL, including the Flyway migrations and Hibernate's schema validation |
 
