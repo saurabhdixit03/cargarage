@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { useAdminAppointments, useAppointmentAction, type AdminAction } from '../api/admin'
-import type { AdminAppointment, AppointmentStatus } from '../api/types'
+import { useAdminAppointments, useAppointmentAction, useRecordPayment, type AdminAction } from '../api/admin'
+import type { AdminAppointment, AppointmentStatus, PaymentMethod } from '../api/types'
 import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
+import { PaymentBadge } from '../components/ui/PaymentBadge'
 import { Skeleton } from '../components/ui/Skeleton'
 import { StatusBadge } from '../components/ui/StatusBadge'
 import { isoDateFromToday } from '../lib/booking'
@@ -16,6 +17,12 @@ const tabs: { status: AppointmentStatus; label: string; empty: string }[] = [
   { status: 'COMPLETED', label: 'Completed', empty: 'No completed jobs yet.' },
   { status: 'REJECTED', label: 'Rejected', empty: 'No rejected bookings.' },
   { status: 'CANCELLED', label: 'Cancelled', empty: 'No cancelled bookings.' },
+]
+
+const paymentMethods: { method: PaymentMethod; label: string }[] = [
+  { method: 'CASH', label: 'Cash' },
+  { method: 'UPI', label: 'UPI' },
+  { method: 'CARD', label: 'Card' },
 ]
 
 // The garage staff's home: every booking by status, with the actions each status allows
@@ -46,9 +53,9 @@ export function AdminDashboardPage() {
               value={String(countWith(bookings.data, (b) => b.status === 'ACCEPTED' && b.appointmentDate === today))}
             />
             <Stat
-              label="Earned from completed jobs"
+              label="Still to collect for completed jobs"
               value={formatRupees(
-                bookings.data.filter((b) => b.status === 'COMPLETED').reduce((sum, b) => sum + b.totalAmount, 0),
+                bookings.data.filter((b) => b.status === 'COMPLETED').reduce((sum, b) => sum + b.balanceDue, 0),
               )}
             />
           </div>
@@ -113,13 +120,18 @@ function dateParts(isoDate: string) {
   }
 }
 
-// One booking. Each row has its own mutation, so "Accepting…" and errors stay with that booking.
-// The buttons follow the same rules as AdminAppointmentService; the server still checks them.
+// One booking. Each row has its own mutations, so "Accepting…" and errors stay with that booking.
+// The buttons follow the same rules as AdminAppointmentService and PaymentService; the server still checks them.
 function BookingRow({ booking, today }: { booking: AdminAppointment; today: string }) {
   const action = useAppointmentAction()
+  const payment = useRecordPayment()
   const [confirmingReject, setConfirmingReject] = useState(false)
+  const [choosingMethod, setChoosingMethod] = useState(false)
   const { day, weekday } = dateParts(booking.appointmentDate)
   const running = action.isPending ? action.variables.action : null
+  const busy = action.isPending || payment.isPending
+  const payable = (booking.status === 'ACCEPTED' || booking.status === 'COMPLETED') && booking.balanceDue > 0
+  const error = action.error ?? payment.error
 
   function run(name: AdminAction) {
     action.mutate({ id: booking.id, action: name })
@@ -168,15 +180,16 @@ function BookingRow({ booking, today }: { booking: AdminAppointment; today: stri
           <StatusBadge status={booking.status} />
           <span className="font-display text-xl font-bold">{formatRupees(booking.totalAmount)}</span>
         </div>
+        <PaymentBadge booking={booking} />
 
         {booking.status === 'PENDING' && !confirmingReject && (
           <div className="flex flex-wrap gap-2">
             {booking.appointmentDate >= today && (
-              <Button size="sm" disabled={action.isPending} onClick={() => run('accept')}>
+              <Button size="sm" disabled={busy} onClick={() => run('accept')}>
                 {running === 'accept' ? 'Accepting…' : 'Accept'}
               </Button>
             )}
-            <Button size="sm" variant="danger" disabled={action.isPending} onClick={() => setConfirmingReject(true)}>
+            <Button size="sm" variant="danger" disabled={busy} onClick={() => setConfirmingReject(true)}>
               Reject
             </Button>
           </div>
@@ -189,14 +202,14 @@ function BookingRow({ booking, today }: { booking: AdminAppointment; today: stri
         {confirmingReject && (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm">Reject this booking?</span>
-            <Button size="sm" variant="danger" disabled={action.isPending} onClick={() => run('reject')}>
+            <Button size="sm" variant="danger" disabled={busy} onClick={() => run('reject')}>
               {running === 'reject' ? 'Rejecting…' : 'Yes, reject'}
             </Button>
             <Button
               size="sm"
               variant="ghost"
               autoFocus
-              disabled={action.isPending}
+              disabled={busy}
               onClick={() => {
                 action.reset()
                 setConfirmingReject(false)
@@ -209,17 +222,53 @@ function BookingRow({ booking, today }: { booking: AdminAppointment; today: stri
 
         {booking.status === 'ACCEPTED' &&
           (booking.appointmentDate <= today ? (
-            <Button size="sm" disabled={action.isPending} onClick={() => run('complete')}>
+            <Button size="sm" disabled={busy} onClick={() => run('complete')}>
               {running === 'complete' ? 'Completing…' : 'Mark completed'}
             </Button>
           ) : (
             <p className="text-sm text-muted">Can be completed from {formatDate(booking.appointmentDate)}</p>
           ))}
+
+        {/* Paid at the studio: pick how, and the server records the whole balance */}
+        {payable && !choosingMethod && (
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => setChoosingMethod(true)}>
+            Mark paid
+          </Button>
+        )}
+        {payable && choosingMethod && (
+          <div role="group" aria-label="How did the customer pay?" className="flex flex-wrap items-center gap-2">
+            <span className="text-sm">{payment.isPending ? 'Saving…' : 'Paid by'}</span>
+            {paymentMethods.map(({ method, label }) => (
+              <Button
+                key={method}
+                size="sm"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => payment.mutate({ id: booking.id, method }, { onSuccess: () => setChoosingMethod(false) })}
+              >
+                {label}
+              </Button>
+            ))}
+            {/* A recorded payment can't be undone here, so the safe choice gets the focus */}
+            <Button
+              size="sm"
+              variant="ghost"
+              autoFocus
+              disabled={busy}
+              onClick={() => {
+                payment.reset()
+                setChoosingMethod(false)
+              }}
+            >
+              Not yet
+            </Button>
+          </div>
+        )}
       </div>
 
-      {action.error && (
+      {error && (
         <div className="sm:col-span-3">
-          <Alert>{action.error.message}</Alert>
+          <Alert>{error.message}</Alert>
         </div>
       )}
     </li>

@@ -68,7 +68,12 @@ export type Appointment = {
   discountName: string | null
   discountAmount: number
   totalAmount: number
+  amountPaid: number // money received so far
+  balanceDue: number // what is still to pay
 }
+
+// How a customer paid at the studio
+export type PaymentMethod = 'CASH' | 'UPI' | 'CARD'
 
 export type Discount = {
   id: number
@@ -103,7 +108,7 @@ export type AdminCustomer = {
   cars: Car[]
   bookings: number // every booking, in any status
   completedVisits: number
-  totalSpent: number // completed bookings only
+  totalSpent: number // the money paid for all their bookings
   lastVisit: string | null // null until the first completed visit
 }
 
@@ -112,7 +117,7 @@ export type AdminCustomerDetail = {
   bookings: Appointment[] // newest first
 }
 
-export type MonthRevenue = { month: string; visits: number; revenue: number } // month is "2026-11"
+export type MonthRevenue = { month: string; payments: number; revenue: number } // month is "2026-11"
 
 export type AdminStats = {
   customers: number
@@ -120,7 +125,7 @@ export type AdminStats = {
   cars: number
   bookingsByStatus: Record<AppointmentStatus, number>
   upcomingThisWeek: number // pending or accepted, today and the next 6 days
-  totalRevenue: number // all completed bookings
+  totalRevenue: number // all the money received
   revenueByMonth: MonthRevenue[] // the last 6 months, oldest first
   topServices: { serviceId: number; name: string; bookings: number; revenue: number }[]
 }

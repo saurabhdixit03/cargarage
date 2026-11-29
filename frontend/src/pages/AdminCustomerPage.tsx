@@ -4,6 +4,7 @@ import { ApiError } from '../api/client'
 import type { AdminCustomerDetail, Appointment, Car } from '../api/types'
 import { Alert } from '../components/ui/Alert'
 import { Card } from '../components/ui/Card'
+import { PaymentBadge } from '../components/ui/PaymentBadge'
 import { RepeatBadge } from '../components/ui/RepeatBadge'
 import { Skeleton } from '../components/ui/Skeleton'
 import { StatusBadge } from '../components/ui/StatusBadge'
@@ -129,6 +130,7 @@ function BookingRow({ booking }: { booking: Appointment }) {
         <p className="flex flex-wrap items-center gap-2 font-semibold">
           {formatDate(booking.appointmentDate)}
           <StatusBadge status={booking.status} />
+          <PaymentBadge booking={booking} />
         </p>
         <p className="mt-1 text-sm">
           {booking.car.make} {booking.car.model} ·{' '}

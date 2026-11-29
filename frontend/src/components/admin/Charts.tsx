@@ -26,11 +26,11 @@ function niceMax(value: number): number {
   return Math.ceil(value / step) * step
 }
 
-function visits(count: number): string {
-  return `${count} ${count === 1 ? 'visit' : 'visits'}`
+function payments(count: number): string {
+  return `${count} ${count === 1 ? 'payment' : 'payments'}`
 }
 
-// Revenue per month as columns in one colour. Hover or focus a month to see its numbers;
+// Money received per month as columns in one colour. Hover or focus a month to see its numbers;
 // screen readers also get them as a table. Only the latest month is labelled on the chart.
 export function RevenueChart({ months }: { months: MonthRevenue[] }) {
   const max = niceMax(Math.max(...months.map((m) => m.revenue)))
@@ -72,7 +72,7 @@ export function RevenueChart({ months }: { months: MonthRevenue[] }) {
                   key={m.month}
                   role="img"
                   tabIndex={0}
-                  aria-label={`${monthName(m.month, 'long')}: ${formatRupees(m.revenue)} from ${visits(m.visits)}`}
+                  aria-label={`${monthName(m.month, 'long')}: ${formatRupees(m.revenue)} from ${payments(m.payments)}`}
                   className="group relative flex flex-1 items-end justify-center rounded-control focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   {m.revenue > 0 && (
@@ -97,7 +97,7 @@ export function RevenueChart({ months }: { months: MonthRevenue[] }) {
                   >
                     <p className="font-display font-bold">{formatRupees(m.revenue)}</p>
                     <p className="text-xs text-muted">
-                      {monthName(m.month, 'long')} · {visits(m.visits)}
+                      {monthName(m.month, 'long')} · {payments(m.payments)}
                     </p>
                   </div>
                 </div>
@@ -119,11 +119,11 @@ export function RevenueChart({ months }: { months: MonthRevenue[] }) {
       </div>
 
       <table className="sr-only">
-        <caption>Revenue from completed visits per month</caption>
+        <caption>Money received per month</caption>
         <thead>
           <tr>
             <th scope="col">Month</th>
-            <th scope="col">Visits</th>
+            <th scope="col">Payments</th>
             <th scope="col">Revenue</th>
           </tr>
         </thead>
@@ -131,7 +131,7 @@ export function RevenueChart({ months }: { months: MonthRevenue[] }) {
           {months.map((m) => (
             <tr key={m.month}>
               <th scope="row">{monthName(m.month, 'long')}</th>
-              <td>{m.visits}</td>
+              <td>{m.payments}</td>
               <td>{formatRupees(m.revenue)}</td>
             </tr>
           ))}

@@ -48,20 +48,20 @@ function Overview({ stats }: { stats: AdminStats }) {
   return (
     <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Tile label="Revenue from completed visits" value={formatRupees(stats.totalRevenue)} />
+        <Tile label="Money received" value={formatRupees(stats.totalRevenue)} />
         <Tile label="Customers" value={String(stats.customers)} note={`${stats.repeatCustomers} repeat`} />
         <Tile label="Cars registered" value={String(stats.cars)} />
         <Tile label="Open bookings in the next 7 days" value={String(stats.upcomingThisWeek)} />
       </div>
 
       <Card>
-        <h2 className="font-display text-xl font-semibold">Revenue, last 6 months</h2>
-        <p className="text-sm text-muted">Completed visits, by visit date</p>
+        <h2 className="font-display text-xl font-semibold">Money received, last 6 months</h2>
+        <p className="text-sm text-muted">Payments, by the date they were made</p>
         <div className="mt-6">
           {hasRevenue ? (
             <RevenueChart months={stats.revenueByMonth} />
           ) : (
-            <p className="text-muted">No completed visits in the last 6 months yet.</p>
+            <p className="text-muted">No payments in the last 6 months yet.</p>
           )}
         </div>
       </Card>
@@ -100,7 +100,7 @@ function Overview({ stats }: { stats: AdminStats }) {
                   label: service.name,
                   value: service.bookings,
                   valueText: `${service.bookings} ${service.bookings === 1 ? 'booking' : 'bookings'}`,
-                  note: `${formatRupees(service.revenue)} earned`,
+                  note: `${formatRupees(service.revenue)} of completed work`,
                 }))}
               />
             )}
