@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { useAdminAppointments, useAppointmentAction, type AdminAction } from '../api/admin'
 import type { AdminAppointment, AppointmentStatus } from '../api/types'
 import { Alert } from '../components/ui/Alert'
@@ -136,7 +136,12 @@ function BookingRow({ booking, today }: { booking: AdminAppointment; today: stri
 
       <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-2 font-semibold">
-          {booking.customer.name}
+          <Link
+            to={`/admin/customers/${booking.customer.id}`}
+            className="underline-offset-4 hover:text-accent hover:underline"
+          >
+            {booking.customer.name}
+          </Link>
           {booking.customer.customerType === 'REPEAT' && (
             <span className="rounded-full border border-accent-line bg-accent-soft px-2 py-0.5 text-xs text-accent">
               Repeat

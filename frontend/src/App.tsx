@@ -4,9 +4,12 @@ import { RequireRole } from './auth/RequireRole'
 import { AdminLayout } from './components/layout/AdminLayout'
 import { AppLayout } from './components/layout/AppLayout'
 import { AccountPage } from './pages/AccountPage'
+import { AdminCustomerPage } from './pages/AdminCustomerPage'
+import { AdminCustomersPage } from './pages/AdminCustomersPage'
 import { AdminDashboardPage } from './pages/AdminDashboardPage'
 import { AdminKitsPage } from './pages/AdminKitsPage'
 import { AdminOffersPage } from './pages/AdminOffersPage'
+import { AdminOverviewPage } from './pages/AdminOverviewPage'
 import { AdminServicesPage } from './pages/AdminServicesPage'
 import { BookPage } from './pages/BookPage'
 import { KitsPage } from './pages/KitsPage'
@@ -49,6 +52,9 @@ function App() {
             <Route element={<RequireRole role="ADMIN" />}>
               <Route path="admin" element={<AdminLayout />}>
                 <Route index element={<AdminDashboardPage />} />
+                <Route path="overview" element={<AdminOverviewPage />} />
+                <Route path="customers" element={<AdminCustomersPage />} />
+                <Route path="customers/:customerId" element={<AdminCustomerPage />} />
                 <Route path="services" element={<AdminServicesPage />} />
                 <Route path="offers" element={<AdminOffersPage />} />
                 <Route path="kits" element={<AdminKitsPage />} />

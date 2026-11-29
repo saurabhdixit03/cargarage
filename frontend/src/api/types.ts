@@ -92,6 +92,39 @@ export type AdminAppointment = Appointment & {
   }
 }
 
+// Staff insights: GET /admin/customers, /admin/customers/{id} and /admin/stats
+export type AdminCustomer = {
+  id: number
+  name: string
+  email: string
+  mobile: string
+  customerType: CustomerType
+  memberSince: string // "2026-11-27"
+  cars: Car[]
+  bookings: number // every booking, in any status
+  completedVisits: number
+  totalSpent: number // completed bookings only
+  lastVisit: string | null // null until the first completed visit
+}
+
+export type AdminCustomerDetail = {
+  customer: AdminCustomer
+  bookings: Appointment[] // newest first
+}
+
+export type MonthRevenue = { month: string; visits: number; revenue: number } // month is "2026-11"
+
+export type AdminStats = {
+  customers: number
+  repeatCustomers: number
+  cars: number
+  bookingsByStatus: Record<AppointmentStatus, number>
+  upcomingThisWeek: number // pending or accepted, today and the next 6 days
+  totalRevenue: number // all completed bookings
+  revenueByMonth: MonthRevenue[] // the last 6 months, oldest first
+  topServices: { serviceId: number; name: string; bookings: number; revenue: number }[]
+}
+
 // The backend's error format (RFC 9457 ProblemDetail). "errors" holds field messages for a 400.
 export type ProblemDetail = {
   title?: string
