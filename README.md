@@ -1,10 +1,13 @@
-# CarGarage – Automotive Service Platform
+# CarGarage – Car Care and Detailing Platform
 
 [![Backend CI](https://github.com/saurabhdixit03/cargarage/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/saurabhdixit03/cargarage/actions/workflows/backend-ci.yml)
+[![Frontend CI](https://github.com/saurabhdixit03/cargarage/actions/workflows/frontend-ci.yml/badge.svg)](https://github.com/saurabhdixit03/cargarage/actions/workflows/frontend-ci.yml)
 
-CarGarage is a booking and management platform for a car care and detailing garage. Customers register their cars, book one or more services for a date and automatically receive the best offer available to them. The garage admin manages the service catalogue, processes bookings, runs discount campaigns and showcases facelift kits for specific car models.
+**Live demo: [cargarage-a16b.onrender.com](https://cargarage-a16b.onrender.com)**. It runs on a free plan that sleeps when idle, so the first visit can take about a minute to load.
 
-This repository contains the **REST API** (Spring Boot). A web frontend (React) is in development.
+CarGarage is a booking and management platform for a car care and detailing studio. Customers register their cars, book one or more services for a date and automatically receive the best offer available to them. The garage admin manages the service catalogue, processes bookings, runs discount campaigns and showcases facelift kits for specific car models.
+
+This repository contains the **REST API** (Spring Boot) and the **web app** (React + TypeScript). Both ship together as one Docker image.
 
 ## Contents
 
@@ -12,6 +15,8 @@ This repository contains the **REST API** (Spring Boot). A web frontend (React) 
 - [Business rules](#business-rules)
 - [Booking life cycle](#booking-life-cycle)
 - [Architecture and design](#architecture-and-design)
+- [Web app](#web-app)
+- [Deployment](#deployment)
 - [Domain model](#domain-model)
 - [Tech stack](#tech-stack)
 - [API overview](#api-overview)
@@ -85,6 +90,32 @@ The API follows a layered design: **controllers** (HTTP and validation) → **se
 - **Configuration:** all secrets and connection settings come from environment variables; none are stored in the repository.
 - **Schema:** versioned Flyway SQL migrations create and change the tables. Hibernate only validates the entity mappings against them at startup, so every schema change is an explicit, reviewable file.
 
+## Web app
+
+A responsive single-page app with three areas: the public catalogue, the customer area (**My garage**) and the **Staff area**.
+
+| Page | What it does |
+|---|---|
+| Services, Facelift kits | Public catalogue; kits can be filtered by make and model, and the filter is kept in the address so it can be shared |
+| Sign up, Log in | Customer and staff log-in; the session is kept in the browser and cleared when the token expires |
+| Book a service | Pick a car, a date and services, with a live price that shows the best offer before booking |
+| My garage | Bookings with their status, price and applied offer; reschedule or cancel open bookings |
+| My cars, Account | Add, edit and remove cars (with the kits that fit each one); update details and password |
+| Staff area | Bookings dashboard with accept, reject and complete; manage services, offers and facelift kits |
+
+- **Data:** each API call is a TanStack Query hook, so lists are cached, refreshed after every change, and always show loading, empty and error states.
+- **Routing:** React Router with role-based guards; customers and staff only see their own areas.
+- **Forms:** server-side validation messages appear under the matching fields; destructive actions use an inline two-step confirm.
+- **Prices:** the booking preview uses the same offer rules and rounding as the API, in integer paise, and the confirmation shows the server's final numbers.
+- **Design:** a dark theme built from Tailwind CSS design tokens, usable from phone width up, with keyboard focus styles and accessible labels.
+
+## Deployment
+
+- **One image:** a multi-stage `Dockerfile` builds the React app with Node, builds the Spring Boot jar with the app inside it, and runs it on a Java runtime as a non-root user.
+- **One origin:** Spring Boot serves the web app's files and answers any page address with `index.html` (the single-page app fallback), while every `/api/**` path stays protected. The browser and the API share one origin, so no CORS setup is needed.
+- **Production profile:** `application-prod.properties` reads the port from `PORT`, turns off SQL logging and compresses responses.
+- **Hosting:** the image runs on Render, with a MySQL-compatible TiDB Cloud database reached over TLS. Flyway applies the migrations on start-up, and all secrets are set as environment variables on the host.
+
 ## Domain model
 
 | Entity | Description |
@@ -109,8 +140,9 @@ Money is stored as `DECIMAL(10,2)` and handled as `BigDecimal`. Every table reco
 | Security | Spring Security, OAuth2 Resource Server (JWT), BCrypt |
 | Validation and errors | Jakarta Bean Validation, ProblemDetail (RFC 9457) |
 | Testing | JUnit 5, Mockito, AssertJ, MockMvc, Spring Security Test |
-| Build and CI | Maven (wrapper), GitHub Actions with a MySQL service container |
-| Frontend (in development) | React, Vite |
+| Frontend | React 19, TypeScript, Vite, React Router, TanStack Query, Tailwind CSS |
+| Build and CI | Maven (wrapper), npm, GitHub Actions (backend tests against a MySQL service container; frontend lint and build) |
+| Deployment | Docker (multi-stage build), Render, TiDB Cloud (MySQL-compatible) |
 
 ## API overview
 
@@ -147,7 +179,7 @@ Authenticated requests send the token as `Authorization: Bearer <token>`. Exampl
 
 ## Getting started
 
-**Prerequisites:** Java 17 and MySQL 8 or newer.
+**Prerequisites:** Java 17, MySQL 8 or newer, and Node.js 22.
 
 **1. Create the database and an application user** (as the MySQL root user):
 
@@ -187,11 +219,34 @@ cd backend
 
 The API runs at `http://localhost:8080`. On first start, Flyway creates the tables from the SQL migrations in `src/main/resources/db/migration`.
 
+**4. Start the web app** (in a second terminal):
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Open `http://localhost:5173`. The development server forwards `/api` requests to the API on port 8080.
+
+**Or run everything as one container**, the same way it's deployed. Point the `DB_*` variables at a MySQL database the container can reach:
+
+```bash
+docker build -t cargarage .
+docker run -p 8080:8080 -e DB_URL=... -e DB_USERNAME=... -e DB_PASSWORD=... -e JWT_SECRET=... cargarage
+```
+
+Then open `http://localhost:8080`.
+
 ## Testing
 
 ```bash
 cd backend
 ./mvnw test
+
+cd frontend
+npm run lint
+npm run build    # type-checks with tsc, then builds
 ```
 
 | Level | What it covers |
@@ -200,33 +255,43 @@ cd backend
 | Web layer tests (`@WebMvcTest`) | Requests through the real security configuration: 401 without a token, 403 for the wrong role, customer id taken from the token, 400 with field errors, 404 for another customer's car |
 | Application test | The full application context starting against MySQL, including the Flyway migrations and Hibernate's schema validation |
 
-The application test needs `DB_PASSWORD` and `JWT_SECRET`. GitHub Actions runs the whole suite on every push against a temporary MySQL 8.4 container.
+The application test needs `DB_PASSWORD` and `JWT_SECRET`. GitHub Actions runs the backend suite on every push against a temporary MySQL 8.4 container, and lints, type-checks and builds the web app.
 
 ## Project structure
 
 ```
 cargarage/
 ├── backend/                     Spring Boot REST API
-│   └── src/main/java/com/cargarage/backend/
-│       ├── config/              security, async, clock, first-admin setup
-│       ├── controller/          REST endpoints (public, customer, admin)
-│       ├── dto/                 request and response records
-│       ├── entity/              JPA entities and enums
-│       ├── event/               application events
-│       ├── exception/           exceptions and the global ProblemDetail handler
-│       ├── notification/        email sending and event listeners
-│       ├── repository/          Spring Data repositories
-│       ├── security/            JWT tokens, roles, @CurrentUserId
-│       └── service/             business logic
-├── frontend/                    React web app (in development)
+│   ├── src/main/java/com/cargarage/backend/
+│   │   ├── config/              security, async, clock, web app serving, first-admin setup
+│   │   ├── controller/          REST endpoints (public, customer, admin)
+│   │   ├── dto/                 request and response records
+│   │   ├── entity/              JPA entities and enums
+│   │   ├── event/               application events
+│   │   ├── exception/           exceptions and the global ProblemDetail handler
+│   │   ├── notification/        email sending and event listeners
+│   │   ├── repository/          Spring Data repositories
+│   │   ├── security/            JWT tokens, roles, @CurrentUserId
+│   │   └── service/             business logic
+│   └── src/main/resources/
+│       ├── db/migration/        Flyway SQL migrations
+│       └── application*.properties
+├── frontend/                    React web app
+│   └── src/
+│       ├── api/                 typed API client and TanStack Query hooks
+│       ├── auth/                session storage and role guards
+│       ├── components/          layout, shared UI and staff forms
+│       ├── lib/                 price calculation and formatting
+│       └── pages/               one component per screen
+├── Dockerfile                   builds the web app and the API into one image
 └── .github/workflows/           continuous integration
 ```
 
 ## Roadmap
 
-- React web frontend
 - Email delivery through an SMTP provider (the notification flow is in place; messages are currently written to the application log)
-- Cloud deployment
+- Photo uploads for facelift kits (kits currently use photo links)
+- End-to-end browser tests for the main booking flows
 
 ## Author
 
