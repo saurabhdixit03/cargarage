@@ -7,7 +7,6 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -55,14 +54,16 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     // ---------- Staff insights ----------
     // The database adds up the numbers (GROUP BY), so the server never loads every booking to count them.
 
-    // Bookings per customer, in any status
-    @Query("select a.customer.id as customerId, count(a) as bookings from Appointment a group by a.customer.id")
-    List<CustomerBookings> countBookingsPerCustomer();
-
-    // Completed visits per customer: how many, the money spent and the date of the last one
+    // Bookings per customer, in any status, and the money they have paid for them
     @Query("""
-            select a.customer.id as customerId, count(a) as visits,
-                   sum(a.totalAmount) as spent, max(a.appointmentDate) as lastVisit
+            select a.customer.id as customerId, count(a) as bookings, sum(a.amountPaid) as paid
+            from Appointment a
+            group by a.customer.id""")
+    List<CustomerBookings> bookingsPerCustomer();
+
+    // Completed visits per customer: how many, and the date of the last one
+    @Query("""
+            select a.customer.id as customerId, count(a) as visits, max(a.appointmentDate) as lastVisit
             from Appointment a
             where a.status = com.cargarage.backend.entity.enums.AppointmentStatus.COMPLETED
             group by a.customer.id""")
@@ -70,21 +71,6 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
 
     @Query("select a.status as status, count(a) as bookings from Appointment a group by a.status")
     List<StatusCount> countPerStatus();
-
-    // All the money from completed visits; null when there are none yet
-    @Query("select sum(a.totalAmount) from Appointment a "
-            + "where a.status = com.cargarage.backend.entity.enums.AppointmentStatus.COMPLETED")
-    BigDecimal totalCompletedRevenue();
-
-    // Completed visits and their revenue per calendar month, from the given date on
-    @Query("""
-            select year(a.appointmentDate) as yearNumber, month(a.appointmentDate) as monthNumber,
-                   count(a) as visits, sum(a.totalAmount) as revenue
-            from Appointment a
-            where a.status = com.cargarage.backend.entity.enums.AppointmentStatus.COMPLETED
-              and a.appointmentDate >= :from
-            group by year(a.appointmentDate), month(a.appointmentDate)""")
-    List<MonthTotals> completedRevenuePerMonth(@Param("from") LocalDate from);
 
     // The most-booked services in completed visits; the Pageable decides how many rows come back
     @Query("""
@@ -103,25 +89,18 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     interface CustomerBookings {
         Long getCustomerId();
         Long getBookings();
+        BigDecimal getPaid();
     }
 
     interface CustomerVisits {
         Long getCustomerId();
         Long getVisits();
-        BigDecimal getSpent();
         LocalDate getLastVisit();
     }
 
     interface StatusCount {
         AppointmentStatus getStatus();
         Long getBookings();
-    }
-
-    interface MonthTotals {
-        Integer getYearNumber();
-        Integer getMonthNumber();
-        Long getVisits();
-        BigDecimal getRevenue();
     }
 
     interface ServiceTotals {

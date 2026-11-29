@@ -68,11 +68,20 @@ public class Appointment extends BaseEntity {
     @Column(name = "total_amount", nullable = false, precision = 10, scale = 2)
     private BigDecimal totalAmount;
 
+    // Money received so far. Changed only together with a new payment, under the booking's row lock.
+    @Column(name = "amount_paid", nullable = false, precision = 10, scale = 2)
+    private BigDecimal amountPaid = BigDecimal.ZERO;
+
     // One booking has many service lines, saved and deleted together with the booking.
     // No setter: replacing the whole list breaks orphanRemoval. Use addItem() instead.
     @Setter(AccessLevel.NONE)
     @OneToMany(mappedBy = "appointment", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<AppointmentItem> items = new ArrayList<>();
+
+    // What the customer still has to pay
+    public BigDecimal balanceDue() {
+        return totalAmount.subtract(amountPaid).max(BigDecimal.ZERO);
+    }
 
     // Keeps both sides of the relationship in sync
     public void addItem(AppointmentItem item) {

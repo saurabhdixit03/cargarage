@@ -6,6 +6,7 @@ import com.cargarage.backend.entity.enums.CustomerType;
 import com.cargarage.backend.repository.AppointmentRepository;
 import com.cargarage.backend.repository.CarRepository;
 import com.cargarage.backend.repository.CustomerRepository;
+import com.cargarage.backend.repository.PaymentRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -21,7 +22,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-// The numbers on the staff dashboard. Every total comes from a GROUP BY or COUNT query.
+// The numbers on the staff dashboard. Every total comes from a GROUP BY, SUM or COUNT query.
+// Revenue is the money actually received (payments), not the value of completed bookings.
 @Service
 @RequiredArgsConstructor
 public class AdminStatsService {
@@ -32,12 +34,13 @@ public class AdminStatsService {
     private final CustomerRepository customerRepository;
     private final CarRepository carRepository;
     private final AppointmentRepository appointmentRepository;
+    private final PaymentRepository paymentRepository;
     private final Clock clock;
 
     @Transactional(readOnly = true)
     public AdminStatsResponse stats() {
         LocalDate today = LocalDate.now(clock);
-        BigDecimal totalRevenue = appointmentRepository.totalCompletedRevenue();
+        BigDecimal totalRevenue = paymentRepository.totalReceived();
 
         return new AdminStatsResponse(
                 customerRepository.count(),
@@ -63,21 +66,21 @@ public class AdminStatsService {
         return counts;
     }
 
-    // The query only returns months that had visits; this fills in the empty ones with 0
+    // The query only returns months that had payments; this fills in the empty ones with 0
     private List<AdminStatsResponse.MonthRevenue> revenueByMonth(YearMonth thisMonth) {
         YearMonth firstMonth = thisMonth.minusMonths(MONTHS - 1);
 
-        Map<YearMonth, AppointmentRepository.MonthTotals> found = new HashMap<>();
-        for (AppointmentRepository.MonthTotals row : appointmentRepository.completedRevenuePerMonth(firstMonth.atDay(1))) {
+        Map<YearMonth, PaymentRepository.MonthTotals> found = new HashMap<>();
+        for (PaymentRepository.MonthTotals row : paymentRepository.receivedPerMonth(firstMonth.atDay(1).atStartOfDay())) {
             found.put(YearMonth.of(row.getYearNumber(), row.getMonthNumber()), row);
         }
 
         List<AdminStatsResponse.MonthRevenue> months = new ArrayList<>();
         for (YearMonth month = firstMonth; !month.isAfter(thisMonth); month = month.plusMonths(1)) {
-            AppointmentRepository.MonthTotals row = found.get(month);
+            PaymentRepository.MonthTotals row = found.get(month);
             months.add(new AdminStatsResponse.MonthRevenue(
                     month.toString(),
-                    row == null ? 0 : row.getVisits(),
+                    row == null ? 0 : row.getPayments(),
                     row == null ? BigDecimal.ZERO : row.getRevenue()));
         }
         return months;

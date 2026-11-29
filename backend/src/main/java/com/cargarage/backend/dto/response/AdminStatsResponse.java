@@ -13,13 +13,13 @@ public record AdminStatsResponse(
         long cars,
         Map<AppointmentStatus, Long> bookingsByStatus,  // every status, 0 when it has no bookings
         long upcomingThisWeek,                           // pending or accepted, today and the next 6 days
-        BigDecimal totalRevenue,                         // all completed bookings
+        BigDecimal totalRevenue,                         // all the money received
         List<MonthRevenue> revenueByMonth,               // the last 6 months, oldest first, empty months included
         List<TopService> topServices                     // the most-booked services in completed visits
 ) {
 
-    // month is "2026-11"
-    public record MonthRevenue(String month, long visits, BigDecimal revenue) {
+    // month is "2026-11"; payments is how many were received that month
+    public record MonthRevenue(String month, long payments, BigDecimal revenue) {
     }
 
     public record TopService(Long serviceId, String name, long bookings, BigDecimal revenue) {

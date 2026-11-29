@@ -34,16 +34,17 @@ public class AdminCustomerService {
     private final AppointmentRepository appointmentRepository;
 
     // Every customer, A to Z. Four queries however many customers there are (customers, cars,
-    // booking counts and visit totals), matched up here by customer id. No query per customer.
+    // booking totals and visit totals), matched up here by customer id. No query per customer.
     @Transactional(readOnly = true)
     public List<AdminCustomerResponse> list() {
         Map<Long, List<CarResponse>> carsByCustomer = carRepository.findAll(Sort.by("id")).stream()
                 .collect(Collectors.groupingBy(car -> car.getCustomer().getId(),
                         Collectors.mapping(CarResponse::from, Collectors.toList())));
 
-        Map<Long, Long> bookingsByCustomer = appointmentRepository.countBookingsPerCustomer().stream()
-                .collect(Collectors.toMap(AppointmentRepository.CustomerBookings::getCustomerId,
-                        AppointmentRepository.CustomerBookings::getBookings));
+        Map<Long, AppointmentRepository.CustomerBookings> bookingsByCustomer =
+                appointmentRepository.bookingsPerCustomer().stream()
+                        .collect(Collectors.toMap(AppointmentRepository.CustomerBookings::getCustomerId,
+                                Function.identity()));
 
         Map<Long, AppointmentRepository.CustomerVisits> visitsByCustomer =
                 appointmentRepository.completedVisitsPerCustomer().stream()
@@ -52,13 +53,14 @@ public class AdminCustomerService {
 
         return customerRepository.findAll(Sort.by("name")).stream()
                 .map(customer -> {
+                    AppointmentRepository.CustomerBookings bookings = bookingsByCustomer.get(customer.getId());
                     AppointmentRepository.CustomerVisits visits = visitsByCustomer.get(customer.getId());
                     return AdminCustomerResponse.from(
                             customer,
                             carsByCustomer.getOrDefault(customer.getId(), List.of()),
-                            bookingsByCustomer.getOrDefault(customer.getId(), 0L),
+                            bookings == null ? 0 : bookings.getBookings(),
                             visits == null ? 0 : visits.getVisits(),
-                            visits == null ? BigDecimal.ZERO : visits.getSpent(),
+                            bookings == null ? BigDecimal.ZERO : bookings.getPaid(),
                             visits == null ? null : visits.getLastVisit());
                 })
                 .toList();
@@ -78,8 +80,8 @@ public class AdminCustomerService {
         List<Appointment> completed = bookings.stream()
                 .filter(booking -> booking.getStatus() == AppointmentStatus.COMPLETED)
                 .toList();
-        BigDecimal spent = completed.stream()
-                .map(Appointment::getTotalAmount)
+        BigDecimal spent = bookings.stream()
+                .map(Appointment::getAmountPaid)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         LocalDate lastVisit = completed.stream()
                 .map(Appointment::getAppointmentDate)

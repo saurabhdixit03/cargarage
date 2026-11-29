@@ -18,7 +18,7 @@ public record AdminCustomerResponse(
         List<CarResponse> cars,
         long bookings,          // every booking, in any status
         long completedVisits,
-        BigDecimal totalSpent,  // the totals of completed bookings added up
+        BigDecimal totalSpent,  // the money paid for all their bookings
         LocalDate lastVisit     // null until the first completed visit
 ) {
 

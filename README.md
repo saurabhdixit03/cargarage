@@ -38,10 +38,11 @@ This repository contains the **REST API** (Spring Boot) and the **web app** (Rea
 **Admin**
 - Manage the service catalogue
 - Review bookings by status and accept, reject or complete them
+- Record payments taken at the studio by cash, UPI or card
 - Create discount campaigns for regular or repeat customers on selected services, with an email notification to every targeted customer
 - Manage facelift kits with ordered photo galleries
 - See every customer with their cars, bookings, completed visits, total spent and last visit, and open a customer's full booking history
-- Track the business on a dashboard: bookings by status, revenue per month, top services, repeat customers and the week ahead
+- Track the business on a dashboard: money received per month, bookings by status, top services, repeat customers and the week ahead
 
 **Visitors**
 - Browse active services and facelift kits, filtered by car make and model
@@ -54,6 +55,10 @@ This repository contains the **REST API** (Spring Boot) and the **web app** (Rea
 - A car can have only one open booking (pending or accepted) per day.
 - Each booked service keeps the price it had at booking time, and the booking keeps its final total, so later price or offer changes never affect existing bookings.
 - Customers can reschedule or cancel a booking only while it's pending or accepted, and only before the appointment day. A rescheduled booking returns to pending for the garage to confirm.
+
+**Payments**
+- Staff can record a payment for an accepted or completed booking. The server works out the amount (the whole balance still due), so a booking can't be paid twice or for more than its total.
+- Revenue is the money actually received, counted by payment date.
 
 **Customers and offers**
 - New customers are **regular**. A customer becomes a **repeat** customer after their first completed visit.
@@ -84,7 +89,7 @@ The API follows a layered design: **controllers** (HTTP and validation) → **se
 - **Authentication:** stateless JWT (HS256) using Spring Security's OAuth2 Resource Server support. Passwords are hashed with BCrypt.
 - **Authorization:** role-based URL rules (`ADMIN`, `CUSTOMER`) and consistent JSON responses for 401 and 403.
 - **Ownership:** customer endpoints live under `/api/customers/me/...`, and the customer id is always taken from the verified token through a `@CurrentUserId` annotation, never from the URL or request body. Requests for another customer's data return 404.
-- **Concurrency:** bookings take a pessimistic lock on the car row (`SELECT ... FOR UPDATE`) under `READ COMMITTED` isolation, so two simultaneous requests can't book the same car on the same day. Status changes lock the booking row, so customer and admin actions on the same booking never overwrite each other.
+- **Concurrency:** bookings take a pessimistic lock on the car row (`SELECT ... FOR UPDATE`) under `READ COMMITTED` isolation, so two simultaneous requests can't book the same car on the same day. Status changes and payments lock the booking row, so customer and admin actions on the same booking never overwrite each other.
 - **Events:** creating an offer publishes an application event. A listener sends the notifications on a background thread, and only after the transaction commits (`@TransactionalEventListener` + `@Async`), so the admin's request never waits for email delivery. Email goes through an `EmailSender` interface, so the delivery channel can change without touching business code.
 - **Query efficiency:** list endpoints load related data with `@EntityGraph`, so each list is fetched in a single query instead of one query per row. The staff statistics are aggregated by the database (`GROUP BY` queries mapped to Spring Data projections), so no endpoint loads every booking to count it.
 - **Errors:** every error is an RFC 9457 `ProblemDetail` (`application/problem+json`), with field-level messages for validation failures.
@@ -126,8 +131,9 @@ A responsive single-page app with three areas: the public catalogue, the custome
 | Admin | Garage staff account |
 | Car | Make, model, colour, unique licence plate; belongs to a customer |
 | GarageService | Catalogue entry with name, description, price and active flag |
-| Appointment | A booking: customer, car, date, status, applied discount and final total |
+| Appointment | A booking: customer, car, date, status, applied discount, final total and amount paid |
 | AppointmentItem | One booked service with its price at booking time |
+| Payment | Money received for a booking: amount, method (cash, UPI or card) and date |
 | Discount | Percentage offer for a customer type, valid until a date, covering selected services |
 | FaceliftKit | Body or styling kit for a car make and model, with an ordered list of photos |
 
@@ -162,6 +168,7 @@ Money is stored as `DECIMAL(10,2)` and handled as `BigDecimal`. Every table reco
 | | `POST /api/customers/me/appointments/{id}/reschedule`, `POST /api/customers/me/appointments/{id}/cancel` | Customer |
 | | `GET /api/admin/appointments?status=`, `GET /api/admin/appointments/{id}` | Admin |
 | | `POST /api/admin/appointments/{id}/accept`, `.../reject`, `.../complete` | Admin |
+| Payments | `POST /api/admin/appointments/{id}/payments` | Admin |
 | Customers | `GET /api/admin/customers`, `GET /api/admin/customers/{id}` | Admin |
 | Stats | `GET /api/admin/stats` | Admin |
 | Discounts | `GET /api/customers/me/discounts` | Customer |
@@ -255,7 +262,7 @@ npm run build    # type-checks with tsc, then builds
 
 | Level | What it covers |
 |---|---|
-| Unit tests (JUnit 5, Mockito) | Discount calculation and best-offer selection; the booking state machine and date rules; the dashboard statistics, using a fixed `Clock` |
+| Unit tests (JUnit 5, Mockito) | Discount calculation and best-offer selection; the booking state machine and date rules; payments; the dashboard statistics, using a fixed `Clock` |
 | Web layer tests (`@WebMvcTest`) | Requests through the real security configuration: 401 without a token, 403 for the wrong role, customer id taken from the token, 400 with field errors, 404 for another customer's car |
 | Application test | The full application context starting against MySQL, including the Flyway migrations and Hibernate's schema validation |
 

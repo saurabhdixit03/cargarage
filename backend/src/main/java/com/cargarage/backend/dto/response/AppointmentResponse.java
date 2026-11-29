@@ -17,7 +17,9 @@ public record AppointmentResponse(
         BigDecimal subtotal,
         String discountName,
         BigDecimal discountAmount,
-        BigDecimal totalAmount
+        BigDecimal totalAmount,
+        BigDecimal amountPaid,  // money received so far
+        BigDecimal balanceDue   // what is still to pay
 ) {
 
     // One booked service, with the price that applied when it was booked
@@ -39,7 +41,9 @@ public record AppointmentResponse(
                 subtotal,
                 discountNameOf(appointment),
                 subtotal.subtract(appointment.getTotalAmount()),
-                appointment.getTotalAmount());
+                appointment.getTotalAmount(),
+                appointment.getAmountPaid(),
+                appointment.balanceDue());
     }
 
     // Not stored in the database: it can always be worked out from the booked item prices

@@ -20,7 +20,9 @@ public record AdminAppointmentResponse(
         BigDecimal subtotal,
         String discountName,
         BigDecimal discountAmount,
-        BigDecimal totalAmount
+        BigDecimal totalAmount,
+        BigDecimal amountPaid,  // money received so far
+        BigDecimal balanceDue   // what is still to pay
 ) {
 
     public record CustomerSummary(Long id, String name, String email, String mobile, CustomerType customerType) {
@@ -43,6 +45,8 @@ public record AdminAppointmentResponse(
                 subtotal,
                 AppointmentResponse.discountNameOf(appointment),
                 subtotal.subtract(appointment.getTotalAmount()),
-                appointment.getTotalAmount());
+                appointment.getTotalAmount(),
+                appointment.getAmountPaid(),
+                appointment.balanceDue());
     }
 }
