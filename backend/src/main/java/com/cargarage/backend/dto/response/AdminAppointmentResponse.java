@@ -21,8 +21,11 @@ public record AdminAppointmentResponse(
         String discountName,
         BigDecimal discountAmount,
         BigDecimal totalAmount,
-        BigDecimal amountPaid,  // money received so far
-        BigDecimal balanceDue   // what is still to pay
+        BigDecimal amountPaid,      // money received so far
+        BigDecimal balanceDue,      // what is still to pay
+        BigDecimal depositAmount,   // paid online to confirm the booking; 0 when none is asked for
+        BigDecimal depositDue,      // what is still missing from the deposit
+        BigDecimal amountRefunded   // money given back
 ) {
 
     public record CustomerSummary(Long id, String name, String email, String mobile, CustomerType customerType) {
@@ -47,6 +50,9 @@ public record AdminAppointmentResponse(
                 subtotal.subtract(appointment.getTotalAmount()),
                 appointment.getTotalAmount(),
                 appointment.getAmountPaid(),
-                appointment.balanceDue());
+                appointment.balanceDue(),
+                appointment.getDepositAmount(),
+                appointment.depositDue(),
+                appointment.getAmountRefunded());
     }
 }

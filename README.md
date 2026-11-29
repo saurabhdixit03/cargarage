@@ -31,6 +31,7 @@ This repository contains the **REST API** (Spring Boot) and the **web app** (Rea
 - Sign up and log in
 - Manage their profile, password and cars
 - Book several services for one car on one date
+- Pay a deposit online to confirm a booking, refunded automatically if the booking is rejected or cancelled
 - Reschedule or cancel an open booking
 - View their booking history with the prices and discount applied at booking time
 - See the offers available to them and the facelift kits that fit each of their cars
@@ -57,8 +58,10 @@ This repository contains the **REST API** (Spring Boot) and the **web app** (Rea
 - Customers can reschedule or cancel a booking only while it's pending or accepted, and only before the appointment day. A rescheduled booking returns to pending for the garage to confirm.
 
 **Payments**
-- Staff can record a payment for an accepted or completed booking. The server works out the amount (the whole balance still due), so a booking can't be paid twice or for more than its total.
-- Revenue is the money actually received, counted by payment date.
+- A new booking asks for a deposit of 20% of its total, rounded up to the next ₹100 and paid online. The garage can accept the booking only once the deposit is paid.
+- If a booking is rejected or cancelled, its online deposit is refunded automatically.
+- Staff record the rest at the studio (cash, UPI or card) for an accepted or completed booking. The server works out the amount (the whole balance still due), so a booking can't be paid twice or for more than its total.
+- Revenue is the money actually received and kept, counted by payment date.
 
 **Customers and offers**
 - New customers are **regular**. A customer becomes a **repeat** customer after their first completed visit.
@@ -80,7 +83,7 @@ PENDING ──────────▶ ACCEPTED ─────────�
 REJECTED            CANCELLED          (a pending booking can also be cancelled)
 ```
 
-Each action is allowed only from the status shown. Completing is allowed on or after the appointment day.
+Each action is allowed only from the status shown. Accepting needs the deposit to be paid, and completing is allowed on or after the appointment day.
 
 ## Architecture and design
 
@@ -90,6 +93,7 @@ The API follows a layered design: **controllers** (HTTP and validation) → **se
 - **Authorization:** role-based URL rules (`ADMIN`, `CUSTOMER`) and consistent JSON responses for 401 and 403.
 - **Ownership:** customer endpoints live under `/api/customers/me/...`, and the customer id is always taken from the verified token through a `@CurrentUserId` annotation, never from the URL or request body. Requests for another customer's data return 404.
 - **Concurrency:** bookings take a pessimistic lock on the car row (`SELECT ... FOR UPDATE`) under `READ COMMITTED` isolation, so two simultaneous requests can't book the same car on the same day. Status changes and payments lock the booking row, so customer and admin actions on the same booking never overwrite each other.
+- **Online payments:** Razorpay orders and checkout. The browser never decides that a payment succeeded: the server checks the gateway's HMAC-SHA256 signature (with a constant-time comparison) against the order it created for that booking. Each gateway payment is recorded once (a unique key), and one order is reused per deposit, so a deposit can't be paid twice. The provider sits behind a `PaymentGateway` interface, so the services are tested without network calls.
 - **Events:** creating an offer publishes an application event. A listener sends the notifications on a background thread, and only after the transaction commits (`@TransactionalEventListener` + `@Async`), so the admin's request never waits for email delivery. Email goes through an `EmailSender` interface, so the delivery channel can change without touching business code.
 - **Query efficiency:** list endpoints load related data with `@EntityGraph`, so each list is fetched in a single query instead of one query per row. The staff statistics are aggregated by the database (`GROUP BY` queries mapped to Spring Data projections), so no endpoint loads every booking to count it.
 - **Errors:** every error is an RFC 9457 `ProblemDetail` (`application/problem+json`), with field-level messages for validation failures.
@@ -131,9 +135,9 @@ A responsive single-page app with three areas: the public catalogue, the custome
 | Admin | Garage staff account |
 | Car | Make, model, colour, unique licence plate; belongs to a customer |
 | GarageService | Catalogue entry with name, description, price and active flag |
-| Appointment | A booking: customer, car, date, status, applied discount, final total and amount paid |
+| Appointment | A booking: customer, car, date, status, applied discount, final total, deposit, and the amounts paid and refunded |
 | AppointmentItem | One booked service with its price at booking time |
-| Payment | Money received for a booking: amount, method (cash, UPI or card) and date |
+| Payment | Money received for a booking: amount, method (cash, UPI, card or online) and date; online payments also keep the gateway's payment and refund ids |
 | Discount | Percentage offer for a customer type, valid until a date, covering selected services |
 | FaceliftKit | Body or styling kit for a car make and model, with an ordered list of photos |
 
@@ -147,6 +151,7 @@ Money is stored as `DECIMAL(10,2)` and handled as `BigDecimal`. Every table reco
 | Data | Spring Data JPA, Hibernate 7, MySQL, Flyway |
 | Security | Spring Security, OAuth2 Resource Server (JWT), BCrypt |
 | Validation and errors | Jakarta Bean Validation, ProblemDetail (RFC 9457) |
+| Payments | Razorpay (Orders API and Checkout), Spring `RestClient` |
 | Testing | JUnit 5, Mockito, AssertJ, MockMvc, Spring Security Test |
 | Frontend | React 19, TypeScript, Vite, React Router, TanStack Query, Tailwind CSS |
 | Build and CI | Maven (wrapper), npm, GitHub Actions (backend tests against a MySQL service container; frontend lint and build) |
@@ -168,7 +173,8 @@ Money is stored as `DECIMAL(10,2)` and handled as `BigDecimal`. Every table reco
 | | `POST /api/customers/me/appointments/{id}/reschedule`, `POST /api/customers/me/appointments/{id}/cancel` | Customer |
 | | `GET /api/admin/appointments?status=`, `GET /api/admin/appointments/{id}` | Admin |
 | | `POST /api/admin/appointments/{id}/accept`, `.../reject`, `.../complete` | Admin |
-| Payments | `POST /api/admin/appointments/{id}/payments` | Admin |
+| Payments | `POST /api/customers/me/appointments/{id}/deposit/order`, `.../deposit/confirm` | Customer |
+| | `POST /api/admin/appointments/{id}/payments` | Admin |
 | Customers | `GET /api/admin/customers`, `GET /api/admin/customers/{id}` | Admin |
 | Stats | `GET /api/admin/stats` | Admin |
 | Discounts | `GET /api/customers/me/discounts` | Customer |
@@ -210,6 +216,7 @@ GRANT ALL PRIVILEGES ON cargarage_db.* TO 'cargarage_app'@'localhost';
 | `DB_USERNAME` | No | `cargarage_app` | Database user |
 | `JWT_EXPIRY_MINUTES` | No | `60` | Token lifetime |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | No | | Creates the first admin account on start-up if none exists |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | No | | Razorpay API keys (test or live mode). Without them, online payments are off and bookings ask for no deposit |
 
 Generate a `JWT_SECRET` with either of these:
 
@@ -262,7 +269,7 @@ npm run build    # type-checks with tsc, then builds
 
 | Level | What it covers |
 |---|---|
-| Unit tests (JUnit 5, Mockito) | Discount calculation and best-offer selection; the booking state machine and date rules; payments; the dashboard statistics, using a fixed `Clock` |
+| Unit tests (JUnit 5, Mockito) | Discount calculation and best-offer selection; the booking state machine and date rules; deposits, payment signature checks, refunds and studio payments; the dashboard statistics, using a fixed `Clock` |
 | Web layer tests (`@WebMvcTest`) | Requests through the real security configuration: 401 without a token, 403 for the wrong role, customer id taken from the token, 400 with field errors, 404 for another customer's car |
 | Application test | The full application context starting against MySQL, including the Flyway migrations and Hibernate's schema validation |
 
@@ -303,6 +310,7 @@ cargarage/
 - Email delivery through an SMTP provider (the notification flow is in place; messages are currently written to the application log)
 - Photo uploads for facelift kits (kits currently use photo links)
 - End-to-end browser tests for the main booking flows
+- Razorpay webhooks, so a payment is recorded even if the customer closes the page before it's confirmed
 
 ## Author
 

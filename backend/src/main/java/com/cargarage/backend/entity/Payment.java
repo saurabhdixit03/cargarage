@@ -50,4 +50,16 @@ public class Payment extends BaseEntity {
     // When the money was received. Revenue per month is counted by this date.
     @Column(name = "paid_at", nullable = false)
     private LocalDateTime paidAt;
+
+    // ONLINE payments only: the payment gateway's id for the payment (unique in the table)
+    @Column(name = "gateway_payment_id", length = 40)
+    private String gatewayPaymentId;
+
+    // ONLINE payments only: the gateway's id for the refund, once the money was given back
+    @Column(name = "gateway_refund_id", length = 40)
+    private String gatewayRefundId;
+
+    // When the money was given back. Refunded payments don't count as revenue.
+    @Column(name = "refunded_at")
+    private LocalDateTime refundedAt;
 }

@@ -48,6 +48,7 @@ public class AppointmentService {
     private final CustomerRepository customerRepository;
     private final GarageServiceRepository garageServiceRepository;
     private final DiscountService discountService;
+    private final PaymentService paymentService;
     private final Clock clock;
 
     // READ_COMMITTED: every query sees the latest committed data. So once we hold the car lock,
@@ -94,6 +95,8 @@ public class AppointmentService {
             total = total.subtract(best.get().amount());
         }
         appointment.setTotalAmount(total);
+        // The deposit the customer pays online to confirm, fixed now like the total
+        appointment.setDepositAmount(paymentService.depositFor(total));
 
         // One save: cascade = ALL inserts the items too. Thanks to @Transactional, everything is saved or nothing is.
         return AppointmentResponse.from(appointmentRepository.save(appointment));
@@ -126,10 +129,12 @@ public class AppointmentService {
         return AppointmentResponse.from(appointment);
     }
 
+    // A deposit paid online goes back to the customer
     @Transactional
     public AppointmentResponse cancel(Long customerId, Long appointmentId) {
         Appointment appointment = findMyAppointmentForUpdate(customerId, appointmentId);
         requireChangeable(appointment, "cancelled");
+        paymentService.refundOnlinePayments(appointment);
         appointment.setStatus(AppointmentStatus.CANCELLED);
         return AppointmentResponse.from(appointment);
     }

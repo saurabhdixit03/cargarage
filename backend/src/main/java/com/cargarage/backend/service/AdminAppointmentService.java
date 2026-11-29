@@ -23,6 +23,7 @@ import java.util.List;
 public class AdminAppointmentService {
 
     private final AppointmentRepository appointmentRepository;
+    private final PaymentService paymentService;
     private final Clock clock;
 
     // No status means every booking. Oldest date first, so the next jobs are on top.
@@ -40,7 +41,7 @@ public class AdminAppointmentService {
                 .orElseThrow(() -> notFound(appointmentId)));
     }
 
-    // PENDING -> ACCEPTED
+    // PENDING -> ACCEPTED, once the customer has paid the deposit (if the booking asks for one)
     @Transactional
     public AdminAppointmentResponse accept(Long appointmentId) {
         Appointment appointment = findForUpdate(appointmentId);
@@ -48,15 +49,19 @@ public class AdminAppointmentService {
         if (appointment.getAppointmentDate().isBefore(LocalDate.now(clock))) {
             throw new BusinessRuleException("This booking's date has already passed");
         }
+        if (appointment.depositDue().signum() > 0) {
+            throw new BusinessRuleException("The customer hasn't paid the deposit yet");
+        }
         appointment.setStatus(AppointmentStatus.ACCEPTED);
         return AdminAppointmentResponse.from(appointment);
     }
 
-    // PENDING -> REJECTED
+    // PENDING -> REJECTED. A deposit paid online goes back to the customer.
     @Transactional
     public AdminAppointmentResponse reject(Long appointmentId) {
         Appointment appointment = findForUpdate(appointmentId);
         requireStatus(appointment, AppointmentStatus.PENDING, "rejected");
+        paymentService.refundOnlinePayments(appointment);
         appointment.setStatus(AppointmentStatus.REJECTED);
         return AdminAppointmentResponse.from(appointment);
     }

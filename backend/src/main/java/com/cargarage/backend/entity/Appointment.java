@@ -72,6 +72,19 @@ public class Appointment extends BaseEntity {
     @Column(name = "amount_paid", nullable = false, precision = 10, scale = 2)
     private BigDecimal amountPaid = BigDecimal.ZERO;
 
+    // Paid online to confirm the booking. Fixed at booking time; 0 when no deposit is asked for.
+    @Column(name = "deposit_amount", nullable = false, precision = 10, scale = 2)
+    private BigDecimal depositAmount = BigDecimal.ZERO;
+
+    // The payment gateway's order for the deposit. Kept so that paying again reuses the same order,
+    // and so that a payment can be checked against the order this booking really asked for.
+    @Column(name = "deposit_order_id", length = 40)
+    private String depositOrderId;
+
+    // Money given back, for example the deposit of a rejected or cancelled booking
+    @Column(name = "amount_refunded", nullable = false, precision = 10, scale = 2)
+    private BigDecimal amountRefunded = BigDecimal.ZERO;
+
     // One booking has many service lines, saved and deleted together with the booking.
     // No setter: replacing the whole list breaks orphanRemoval. Use addItem() instead.
     @Setter(AccessLevel.NONE)
@@ -81,6 +94,11 @@ public class Appointment extends BaseEntity {
     // What the customer still has to pay
     public BigDecimal balanceDue() {
         return totalAmount.subtract(amountPaid).max(BigDecimal.ZERO);
+    }
+
+    // What is still missing from the deposit. The garage accepts the booking only when this is 0.
+    public BigDecimal depositDue() {
+        return depositAmount.subtract(amountPaid).max(BigDecimal.ZERO);
     }
 
     // Keeps both sides of the relationship in sync

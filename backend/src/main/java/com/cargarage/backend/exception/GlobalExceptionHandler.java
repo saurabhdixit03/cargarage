@@ -1,5 +1,6 @@
 package com.cargarage.backend.exception;
 
+import com.cargarage.backend.gateway.PaymentGatewayException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
@@ -50,6 +51,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ProblemDetail handleDataIntegrity(DataIntegrityViolationException ex) {
         log.warn("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "This change conflicts with existing data");
+    }
+
+    // 502: the payment provider refused a request or couldn't be reached. The details go to the log only.
+    @ExceptionHandler(PaymentGatewayException.class)
+    public ProblemDetail handlePaymentGateway(PaymentGatewayException ex) {
+        log.warn("Payment gateway error: {}", ex.getMessage());
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY,
+                "The payment service didn't respond as expected. Please try again in a moment.");
     }
 
     // 400: @Valid checks failed. Spring's default doesn't say which fields, so we list them.

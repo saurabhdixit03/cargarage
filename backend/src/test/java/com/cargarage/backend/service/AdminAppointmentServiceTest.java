@@ -25,6 +25,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -36,13 +37,16 @@ class AdminAppointmentServiceTest {
     @Mock
     private AppointmentRepository appointmentRepository;
 
+    @Mock
+    private PaymentService paymentService;
+
     private AdminAppointmentService service;
 
     @BeforeEach
     void setUp() {
         // "Today" is always 1 Dec 2026 here. No more editing MySQL to fake the date.
         Clock fixedClock = Clock.fixed(TODAY.atTime(10, 0).atZone(IST).toInstant(), IST);
-        service = new AdminAppointmentService(appointmentRepository, fixedClock);
+        service = new AdminAppointmentService(appointmentRepository, paymentService, fixedClock);
     }
 
     @Test
@@ -76,6 +80,33 @@ class AdminAppointmentServiceTest {
         service.accept(1L);
 
         assertThat(appointment.getStatus()).isEqualTo(AppointmentStatus.ACCEPTED);
+    }
+
+    @Test
+    @DisplayName("A booking can't be accepted until its deposit is paid, and then it can")
+    void acceptWaitsForTheDeposit() {
+        Appointment appointment = givenAppointment(AppointmentStatus.PENDING, TODAY.plusDays(3));
+        appointment.setDepositAmount(new BigDecimal("500.00"));
+
+        assertThatThrownBy(() -> service.accept(1L))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("The customer hasn't paid the deposit yet");
+        assertThat(appointment.getStatus()).isEqualTo(AppointmentStatus.PENDING);
+
+        appointment.setAmountPaid(new BigDecimal("500.00"));
+        service.accept(1L);
+        assertThat(appointment.getStatus()).isEqualTo(AppointmentStatus.ACCEPTED);
+    }
+
+    @Test
+    @DisplayName("Rejecting a booking gives its online deposit back")
+    void rejectRefundsTheDeposit() {
+        Appointment appointment = givenAppointment(AppointmentStatus.PENDING, TODAY.plusDays(3));
+
+        service.reject(1L);
+
+        assertThat(appointment.getStatus()).isEqualTo(AppointmentStatus.REJECTED);
+        verify(paymentService).refundOnlinePayments(appointment);
     }
 
     @Test
