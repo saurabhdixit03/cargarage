@@ -2,11 +2,10 @@ package com.cargarage.backend.repository;
 
 import com.cargarage.backend.entity.Appointment;
 import com.cargarage.backend.entity.enums.AppointmentStatus;
-import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 
 import java.time.LocalDate;
 import java.util.Collection;
@@ -30,12 +29,13 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
 
     Optional<Appointment> findByIdAndCustomerId(Long id, Long customerId);
 
-    // For changes: locks the booking row (SELECT ... FOR UPDATE) until the transaction ends
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    // For changes: locks the booking row (SELECT ... FOR UPDATE) until the transaction ends.
+    // Plain SQL for the same reason as in CarRepository: it works the same on MySQL and TiDB.
+    @Query(value = "SELECT * FROM appointments WHERE id = ?1 AND customer_id = ?2 FOR UPDATE", nativeQuery = true)
     Optional<Appointment> findLockedByIdAndCustomerId(Long id, Long customerId);
 
     // For admin actions: the admin may open any booking, so there's no customer filter
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query(value = "SELECT * FROM appointments WHERE id = ?1 FOR UPDATE", nativeQuery = true)
     Optional<Appointment> findLockedById(Long id);
 
     boolean existsByCarIdAndAppointmentDateAndStatusIn(Long carId, LocalDate appointmentDate,
