@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { renameSession } from '../auth/session'
+import { openCheckout } from '../lib/razorpay'
 import { apiFetch } from './client'
-import type { Appointment, Car, CustomerProfile, Discount, FaceliftKit } from './types'
+import type { Appointment, Car, CustomerProfile, Discount, DepositOrder, FaceliftKit } from './types'
 
 // The logged-in customer's own data. The backend works out who "me" is from the token,
 // so these URLs never contain a customer id. All keys start with 'me', and logging out clears them.
@@ -113,6 +114,30 @@ export function useRescheduleAppointment() {
         body: JSON.stringify({ appointmentDate }),
       }),
     onSuccess: refreshMe,
+  })
+}
+
+// Pays a booking's deposit in three steps: the server creates (or reuses) the order, the customer pays
+// in Razorpay's window, and the server checks the payment's signature before recording it.
+// Closing the window without paying rejects with CheckoutClosed.
+export function usePayDeposit() {
+  const refreshMe = useRefreshMe()
+  return useMutation({
+    mutationFn: async (booking: Appointment) => {
+      const order = await apiFetch<DepositOrder>(`/customers/me/appointments/${booking.id}/deposit/order`, {
+        method: 'POST',
+      })
+      const paid = await openCheckout(order, `Deposit for booking #${booking.id}`)
+      return apiFetch<Appointment>(`/customers/me/appointments/${booking.id}/deposit/confirm`, {
+        method: 'POST',
+        body: JSON.stringify({
+          orderId: paid.razorpay_order_id,
+          paymentId: paid.razorpay_payment_id,
+          signature: paid.razorpay_signature,
+        }),
+      })
+    },
+    onSettled: refreshMe,
   })
 }
 

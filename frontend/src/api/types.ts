@@ -70,6 +70,20 @@ export type Appointment = {
   totalAmount: number
   amountPaid: number // money received so far
   balanceDue: number // what is still to pay
+  depositAmount: number // paid online to confirm the booking; 0 when none is asked for
+  depositDue: number // what is still missing from the deposit
+  amountRefunded: number // money given back
+}
+
+// POST /customers/me/appointments/{id}/deposit/order: what the payment window needs. amount is in paise.
+export type DepositOrder = {
+  keyId: string
+  orderId: string
+  amount: number
+  currency: string
+  name: string
+  email: string
+  contact: string
 }
 
 // How a customer paid at the studio

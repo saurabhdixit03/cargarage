@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useServices } from '../api/catalog'
 import { ApiError } from '../api/client'
-import { useBookAppointment, useMyCars, useMyOffers } from '../api/customer'
+import { useBookAppointment, useMyCars, useMyOffers, usePayDeposit } from '../api/customer'
 import type { Appointment, Car, Discount, GarageService } from '../api/types'
 import { Alert } from '../components/ui/Alert'
 import { Button, ButtonLink } from '../components/ui/Button'
@@ -11,6 +11,7 @@ import { Skeleton } from '../components/ui/Skeleton'
 import { StatusBadge } from '../components/ui/StatusBadge'
 import { MAX_DAYS_AHEAD, isoDateFromToday, priceBooking } from '../lib/booking'
 import { formatDate, formatRupees } from '../lib/format'
+import { CheckoutClosed } from '../lib/razorpay'
 
 // Loads what the form needs (cars, services, offers), then shows the form
 export function BookPage() {
@@ -247,8 +248,13 @@ function PriceRows({ subtotal, offerLabel, saving, total }: PriceRowsProps) {
   )
 }
 
-// Shown after booking, with the price the server actually charged
-function BookedCard({ booking, onBookAnother }: { booking: Appointment; onBookAnother: () => void }) {
+// Shown after booking, with the price the server actually charged, and the deposit to pay if one is asked for
+function BookedCard({ booking: booked, onBookAnother }: { booking: Appointment; onBookAnother: () => void }) {
+  const pay = usePayDeposit()
+  const booking = pay.data ?? booked // after paying, the server's updated booking
+  // Closing the payment window isn't an error
+  const payError = pay.error && !(pay.error instanceof CheckoutClosed) ? pay.error.message : null
+
   return (
     <Card className="mx-auto w-full max-w-xl">
       <div className="flex items-start justify-between gap-4">
@@ -271,13 +277,40 @@ function BookedCard({ booking, onBookAnother }: { booking: Appointment; onBookAn
         saving={booking.discountAmount}
         total={booking.totalAmount}
       />
-      <p className="mt-4 text-sm text-muted">The garage will confirm it soon. You can follow it in My garage.</p>
-      <div className="mt-6 flex flex-wrap gap-3">
-        <ButtonLink to="/my">Go to My garage</ButtonLink>
-        <Button variant="secondary" onClick={onBookAnother}>
-          Book another
-        </Button>
-      </div>
+      {booking.depositDue > 0 ? (
+        <>
+          <p className="mt-4 text-sm">
+            Pay the {formatRupees(booking.depositDue)} deposit now to confirm your booking. The rest is paid at the
+            studio, and the deposit is refunded if the booking is cancelled or the garage can't take it.
+          </p>
+          {payError && (
+            <div className="mt-4">
+              <Alert>{payError}</Alert>
+            </div>
+          )}
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Button disabled={pay.isPending} onClick={() => pay.mutate(booking)}>
+              {pay.isPending ? 'Paying…' : `Pay ${formatRupees(booking.depositDue)} deposit`}
+            </Button>
+            <ButtonLink to="/my" variant="secondary">
+              Pay later in My garage
+            </ButtonLink>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="mt-4 text-sm text-muted">
+            {booking.amountPaid > 0 && `Your ${formatRupees(booking.amountPaid)} deposit is paid. `}
+            The garage will confirm it soon. You can follow it in My garage.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <ButtonLink to="/my">Go to My garage</ButtonLink>
+            <Button variant="secondary" onClick={onBookAnother}>
+              Book another
+            </Button>
+          </div>
+        </>
+      )}
     </Card>
   )
 }

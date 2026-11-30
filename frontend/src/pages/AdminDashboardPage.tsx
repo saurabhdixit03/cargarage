@@ -184,7 +184,8 @@ function BookingRow({ booking, today }: { booking: AdminAppointment; today: stri
 
         {booking.status === 'PENDING' && !confirmingReject && (
           <div className="flex flex-wrap gap-2">
-            {booking.appointmentDate >= today && (
+            {/* The server accepts a booking only once its deposit is paid */}
+            {booking.appointmentDate >= today && booking.depositDue === 0 && (
               <Button size="sm" disabled={busy} onClick={() => run('accept')}>
                 {running === 'accept' ? 'Accepting…' : 'Accept'}
               </Button>
@@ -197,11 +198,17 @@ function BookingRow({ booking, today }: { booking: AdminAppointment; today: stri
         {booking.status === 'PENDING' && booking.appointmentDate < today && (
           <p className="text-sm text-muted">The date has passed, so it can only be rejected.</p>
         )}
+        {booking.status === 'PENDING' && booking.appointmentDate >= today && booking.depositDue > 0 && (
+          <p className="text-sm text-muted">Can be accepted once the customer pays the deposit.</p>
+        )}
 
         {/* Rejecting can't be undone, so it takes a second click */}
         {confirmingReject && (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm">Reject this booking?</span>
+            <span className="text-sm">
+              Reject this booking?
+              {booking.amountPaid > 0 && ` The ${formatRupees(booking.amountPaid)} deposit goes back to the customer.`}
+            </span>
             <Button size="sm" variant="danger" disabled={busy} onClick={() => run('reject')}>
               {running === 'reject' ? 'Rejecting…' : 'Yes, reject'}
             </Button>

@@ -6,6 +6,7 @@ import {
   useMyCars,
   useMyOffers,
   useMyProfile,
+  usePayDeposit,
   useRescheduleAppointment,
 } from '../api/customer'
 import type { Appointment } from '../api/types'
@@ -13,10 +14,12 @@ import { Alert } from '../components/ui/Alert'
 import { Button, ButtonLink } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Field } from '../components/ui/Field'
+import { PaymentBadge } from '../components/ui/PaymentBadge'
 import { Skeleton } from '../components/ui/Skeleton'
 import { StatusBadge } from '../components/ui/StatusBadge'
 import { MAX_DAYS_AHEAD, isoDateFromToday } from '../lib/booking'
 import { formatDate, formatRupees } from '../lib/format'
+import { CheckoutClosed } from '../lib/razorpay'
 
 function greeting(): string {
   const hour = new Date().getHours()
@@ -137,16 +140,21 @@ export function MyGaragePage() {
 
 type RowMode = 'view' | 'reschedule' | 'cancel'
 
-// One booking, with "Change date" and "Cancel booking" while it can still be changed
+// One booking, with "Pay deposit" until the deposit is paid, and "Change date" and "Cancel booking"
+// while it can still be changed
 function BookingRow({ booking }: { booking: Appointment }) {
   const [mode, setMode] = useState<RowMode>('view')
   const [newDate, setNewDate] = useState('')
   const reschedule = useRescheduleAppointment()
   const cancel = useCancelAppointment()
+  const pay = usePayDeposit()
 
+  const open = booking.status === 'PENDING' || booking.status === 'ACCEPTED'
   // The same rule as AppointmentService: only pending or accepted bookings, and only before their day
-  const changeable =
-    (booking.status === 'PENDING' || booking.status === 'ACCEPTED') && booking.appointmentDate > isoDateFromToday(0)
+  const changeable = open && booking.appointmentDate > isoDateFromToday(0)
+  const depositToPay = open && booking.depositDue > 0
+  // Closing the payment window isn't an error
+  const payError = pay.error && !(pay.error instanceof CheckoutClosed) ? pay.error.message : null
 
   const fieldErrors = reschedule.error instanceof ApiError ? reschedule.error.fieldErrors : {}
   const rescheduleError = reschedule.error && Object.keys(fieldErrors).length === 0 ? reschedule.error.message : null
@@ -165,10 +173,25 @@ function BookingRow({ booking }: { booking: Appointment }) {
           <p className="font-semibold">{formatDate(booking.appointmentDate)}</p>
           <p className="truncate text-sm text-muted">{booking.items.map((item) => item.serviceName).join(', ')}</p>
           {booking.discountName && <p className="text-sm text-saving">{booking.discountName} applied</p>}
+          <div className="mt-2 empty:hidden">
+            <PaymentBadge booking={booking} />
+          </div>
         </div>
         <StatusBadge status={booking.status} />
         <p className="ml-auto text-right font-semibold sm:w-28">{formatRupees(booking.totalAmount)}</p>
       </div>
+
+      {mode === 'view' && depositToPay && (
+        <div className="mt-3 flex flex-col items-start gap-3 rounded-control bg-raised p-4">
+          <p className="text-sm">
+            Pay the {formatRupees(booking.depositDue)} deposit to confirm this booking. The rest is paid at the studio.
+          </p>
+          {payError && <Alert>{payError}</Alert>}
+          <Button size="sm" disabled={pay.isPending} onClick={() => pay.mutate(booking)}>
+            {pay.isPending ? 'Paying…' : `Pay ${formatRupees(booking.depositDue)} deposit`}
+          </Button>
+        </div>
+      )}
 
       {mode === 'view' && changeable && (
         <div className="mt-1 -ml-4 flex flex-wrap">
@@ -226,6 +249,9 @@ function BookingRow({ booking }: { booking: Appointment }) {
       {mode === 'cancel' && (
         <div className="mt-3 flex flex-col gap-3 rounded-control bg-raised p-4">
           <p className="text-sm">Cancel your booking on {formatDate(booking.appointmentDate)}?</p>
+          {booking.depositAmount > 0 && booking.amountPaid >= booking.depositAmount && (
+            <p className="text-sm text-muted">Your {formatRupees(booking.depositAmount)} deposit is refunded to you.</p>
+          )}
           {cancel.error && <Alert>{cancel.error.message}</Alert>}
           <div className="flex flex-wrap gap-2">
             <Button
